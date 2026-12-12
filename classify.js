@@ -129,8 +129,9 @@ export function features(landmarks, w, h) {
 function scoreLetter(f) {
   const { ext, curl, thumb, spread, angPip, ratio } = f;
   const fourUp = (v) => and(above(ext.index, v, 0.3), above(ext.middle, v, 0.3), above(ext.ring, v, 0.3), above(ext.pinky, v, 0.3));
-  const fourDown = (v) => and(below(curl.index, 1 - v, 0.3), below(curl.middle, 1 - v, 0.3), below(curl.ring, 1 - v, 0.3), below(curl.pinky, 1 - v, 0.3));
-  const othersDown = (...names) => Math.min(...names.map((n) => below(curl[n], 0.45, 0.35)));
+  // curl runs 1 (folded) to 0 (straight), so "down" means a HIGH curl.
+  const fourDown = (v) => and(above(curl.index, v + 0.3, 0.3), above(curl.middle, v + 0.3, 0.3), above(curl.ring, v + 0.3, 0.3), above(curl.pinky, v + 0.3, 0.3));
+  const othersDown = (...names) => Math.min(...names.map((n) => above(curl[n], 0.55, 0.3)));
   const tipsCloseToThumb = Math.max(
     thumb.toIndexTip,
     thumb.toMiddleTip,
@@ -167,7 +168,13 @@ function scoreLetter(f) {
   );
 
   // D: index up, thumb meets the middle finger, other three folded
-  s.D = and(above(ext.index, 0.6, 0.3), othersDown("middle", "ring", "pinky"), below(thumb.toMiddleTip, 0.62, 0.35), above(thumb.out, 0.8, 0.4));
+  s.D = and(
+    above(ext.index, 0.6, 0.3),
+    othersDown("middle", "ring", "pinky"),
+    below(thumb.toMiddleTip, 0.95, 0.45),
+    below(thumb.out, 1.1, 0.4),
+    above(thumb.out, 0.5, 0.4)
+  );
 
   // E: fingertips folded onto the thumb, thumb tucked under them
   s.E = and(
