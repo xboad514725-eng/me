@@ -47,6 +47,7 @@ const state = {
   candidateSince: 0,
   gate: null,
   gateClearedAt: 0,
+  camLabel: "",
   rafId: 0,
 };
 
@@ -111,18 +112,22 @@ function cameraError(err) {
     // either a real block, or a browser that wants a tap first
     if (!state.tapped) {
       els.tap.hidden = false;
+      state.camLabel = "waiting for a tap";
       setStatus("waiting for a tap", "warn");
       return;
     }
+    state.camLabel = "camera blocked";
     setStatus("camera blocked", "warn");
     els.tap.hidden = true;
     return;
   }
   if (name === "NotFoundError" || name === "OverconstrainedError") {
-    setStatus("no camera found", "warn");
+    state.camLabel = "no camera here";
+    setStatus("no camera here", "warn");
     els.tap.hidden = true;
     return;
   }
+  state.camLabel = "camera unavailable";
   setStatus("camera unavailable", "warn");
 }
 
@@ -139,6 +144,7 @@ async function boot() {
     return;
   }
   if (state.running) setStatus("camera on", "live");
+  else setStatus(state.camLabel || "camera off", "warn");
 }
 
 els.tap.addEventListener("click", async () => {
