@@ -377,7 +377,7 @@ function scoreLetter(f) {
     above(ext.middle, 0.6, 0.3),
     above(ext.ring, 0.6, 0.3),
     above(ext.pinky, 0.6, 0.3),
-    above(thumb.out, 1.15, 0.35)
+    above(thumb.out, 1.0, 0.3)
   );
 
   return s;
