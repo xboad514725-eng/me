@@ -1,5 +1,5 @@
-import { FilesetResolver, HandLandmarker } from "./vision_bundle.js?v=6";
-import { classify } from "./classify.js?v=6";
+import { FilesetResolver, HandLandmarker } from "./vision_bundle.js?v=7";
+import { classify } from "./classify.js?v=7";
 
 const els = {
   video: document.getElementById("cam"),
@@ -124,7 +124,7 @@ async function loadModel() {
   const modelBuffer = await download("./hand_landmarker.task", SIZES.model, "hand model");
 
   els.barfill.style.width = "100%";
-  setStatus("starting the tracker…", "warn");
+  setStatus("starting the tracker… (first time can take a minute)", "warn");
 
   // CPU keeps the hand model running everywhere; the GPU path can hang on
   // browsers without a usable GPU, so it is not used at all.
@@ -136,9 +136,11 @@ async function loadModel() {
     minHandPresenceConfidence: 0.5,
     minTrackingConfidence: 0.5,
   };
+  // Compiling the engine is the slow step on a cold visit: allow for it, but
+  // never hang forever behind one word.
   landmarker = await withTimeout(
     HandLandmarker.createFromOptions(vision, opts),
-    45000,
+    150000,
     "tracker timed out"
   );
   state.modelReady = true;
