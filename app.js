@@ -1,5 +1,5 @@
-import { FilesetResolver, HandLandmarker } from "./vision_bundle.js?v=3";
-import { classify } from "./classify.js?v=3";
+import { FilesetResolver, HandLandmarker } from "./vision_bundle.js?v=4";
+import { classify } from "./classify.js?v=4";
 
 const els = {
   video: document.getElementById("cam"),
@@ -14,6 +14,8 @@ const els = {
   back: document.getElementById("back"),
   clear: document.getElementById("clear"),
   tap: document.getElementById("tapstart"),
+  barfill: document.getElementById("barfill"),
+  hint: document.getElementById("hint"),
   infobtn: document.getElementById("infobtn"),
   sheet: document.getElementById("sheet"),
   closeinfo: document.getElementById("closeinfo"),
@@ -48,6 +50,7 @@ const state = {
   gate: null,
   gateClearedAt: 0,
   camLabel: "",
+  handSeen: false,
   rafId: 0,
 };
 
@@ -62,26 +65,84 @@ function setStatus(label, kind) {
 
 /* ---------- model ---------- */
 
+// Sizes are known, so the bar can show real megabytes instead of a spinner.
+const SIZES = { simd: 9423986, nosimd: 9294247, model: 7819105 };
+const MB = (n) => (n / 1048576).toFixed(1);
+
+function progress(done, total, label) {
+  const frac = total ? Math.min(1, done / total) : 0;
+  els.barfill.style.width = Math.round(frac * 100) + "%";
+  setStatus(label + " · " + MB(done) + " of " + MB(total) + " MB", "warn");
+}
+
+async function download(url, expected, label) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(label + " " + res.status);
+  const total = expected || Number(res.headers.get("content-length")) || 0;
+  if (!res.body || !res.body.getReader) {
+    const buf = new Uint8Array(await res.arrayBuffer());
+    progress(buf.length, total || buf.length, label);
+    return buf;
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.length;
+    progress(received, total, label);
+  }
+  const out = new Uint8Array(received);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.length;
+  }
+  return out;
+}
+
+function withTimeout(promise, ms, label) {
+  let t;
+  const guard = new Promise((_, reject) => {
+    t = setTimeout(() => reject(new Error(label)), ms);
+  });
+  return Promise.race([promise, guard]).finally(() => clearTimeout(t));
+}
+
 async function loadModel() {
   if (state.modelReady) return;
-  setStatus("loading model…", "warn");
+  setStatus("starting up…", "warn");
   vision = await FilesetResolver.forVisionTasks(".");
+
+  // Fetch the engine and the model here, so the bar has something to show and
+  // the loader later reads them from the cache instead of the network.
+  const simd = await FilesetResolver.isSimdSupported();
+  const wasmName = simd ? "vision_wasm_internal.wasm" : "vision_wasm_nosimd_internal.wasm";
+  await download("./" + wasmName, simd ? SIZES.simd : SIZES.nosimd, "engine");
+  const modelBuffer = await download("./hand_landmarker.task", SIZES.model, "hand model");
+
+  els.barfill.style.width = "100%";
+  setStatus("starting the tracker…", "warn");
+
   // CPU keeps the hand model running everywhere; the GPU path can hang on
   // browsers without a usable GPU, so it is not used at all.
   const opts = {
-    baseOptions: { modelAssetPath: "./hand_landmarker.task", delegate: "CPU" },
+    baseOptions: { modelAssetBuffer: modelBuffer, delegate: "CPU" },
     runningMode: "VIDEO",
     numHands: 1,
     minHandDetectionConfidence: 0.5,
     minHandPresenceConfidence: 0.5,
     minTrackingConfidence: 0.5,
   };
-  try {
-    landmarker = await HandLandmarker.createFromOptions(vision, opts);
-  } catch (err) {
-    landmarker = await HandLandmarker.createFromOptions(vision, opts);
-  }
+  landmarker = await withTimeout(
+    HandLandmarker.createFromOptions(vision, opts),
+    45000,
+    "tracker timed out"
+  );
   state.modelReady = true;
+  els.barfill.style.width = "0%";
 }
 
 /* ---------- camera ---------- */
@@ -140,12 +201,22 @@ async function boot() {
   try {
     await loadModel();
   } catch (err) {
-    setStatus("model failed to load", "warn");
+    els.barfill.style.width = "0%";
+    setStatus("couldn't load the tracker · tap to retry", "warn");
+    state.failed = true;
     return;
   }
   if (state.running) setStatus("camera on", "live");
   else setStatus(state.camLabel || "camera off", "warn");
 }
+
+document.addEventListener("click", (e) => {
+  if (state.failed && !e.target.closest("button")) {
+    state.failed = false;
+    setStatus("retrying…", "warn");
+    boot();
+  }
+});
 
 els.tap.addEventListener("click", async () => {
   state.tapped = true;
@@ -196,6 +267,10 @@ function handle(result, w, h, now) {
   }
 
   draw(lm, w, h);
+  if (!state.handSeen) {
+    state.handSeen = true;
+    els.hint.classList.add("gone");
+  }
 
   const res = classify(lm, w, h);
   const ok = res.score >= MIN_SCORE && res.margin >= MIN_MARGIN;
