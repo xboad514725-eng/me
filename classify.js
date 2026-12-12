@@ -12,6 +12,13 @@
 
 export const KNOWN_LETTERS = "ABCDEFGHIKLMNOPQRSTUVWXY"; // no J or Z: both need motion
 
+// Shapes that write words instead of a letter. Each one is a handshape no
+// letter uses, so they cannot be confused with the alphabet.
+export const GESTURES = {
+  ILY: { label: "\u2665", symbol: "I love you \u2665" },
+  OPEN: { label: "\uD83D\uDC4B", symbol: "\uD83D\uDC4B" },
+};
+
 const FINGER_IDX = { index: 5, middle: 9, ring: 13, pinky: 17 };
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -354,6 +361,25 @@ function scoreLetter(f) {
     above(thumb.toPinkyMcp, 0.75, 0.4)
   );
 
+  // I love you: thumb, index and pinky out; middle and ring folded.
+  s.ILY = and(
+    above(ext.index, 0.6, 0.3),
+    above(ext.pinky, 0.6, 0.3),
+    above(curl.middle, 0.6, 0.3),
+    above(curl.ring, 0.6, 0.3),
+    above(thumb.out, 0.95, 0.35)
+  );
+
+  // Open flat hand: every finger up and the thumb clear of the palm, which is
+  // what separates it from B (same four fingers, thumb folded across).
+  s.OPEN = and(
+    above(ext.index, 0.6, 0.3),
+    above(ext.middle, 0.6, 0.3),
+    above(ext.ring, 0.6, 0.3),
+    above(ext.pinky, 0.6, 0.3),
+    above(thumb.out, 1.15, 0.35)
+  );
+
   return s;
 }
 
@@ -361,10 +387,14 @@ export function classify(landmarks, w, h) {
   const f = features(landmarks, w, h);
   const s = scoreLetter(f);
   const ranked = Object.entries(s).sort((a, b) => b[1] - a[1]);
-  const [letter, score] = ranked[0];
+  const [key, score] = ranked[0];
   const second = ranked[1] ? ranked[1][1] : 0;
+  const gesture = GESTURES[key];
   return {
-    letter,
+    letter: key,
+    label: gesture ? gesture.label : key,
+    symbol: gesture ? gesture.symbol : key,
+    isGesture: !!gesture,
     score,
     margin: score - second,
     runnerUp: ranked[1] ? ranked[1][0] : null,
