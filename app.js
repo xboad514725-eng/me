@@ -1,5 +1,5 @@
-import { FilesetResolver, HandLandmarker } from "./vision_bundle.js?v=7";
-import { classify } from "./classify.js?v=7";
+import { FilesetResolver, HandLandmarker } from "./vision_bundle.js?v=8";
+import { classify } from "./classify.js?v=8";
 
 const els = {
   video: document.getElementById("cam"),
@@ -103,6 +103,52 @@ async function download(url, expected, label) {
   return out;
 }
 
+// The model is the expensive part of a first visit, so keep the bytes on the
+// device. A repeat visit then costs nothing for the model, even after the
+// browser's http cache has expired.
+const IDB_NAME = "sign-model";
+const IDB_STORE = "files";
+const MODEL_KEY = "hand_landmarker.v1";
+
+function idbOpen() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function savedModel() {
+  try {
+    const db = await idbOpen();
+    const buf = await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, "readonly");
+      const req = tx.objectStore(IDB_STORE).get(MODEL_KEY);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+    if (buf && buf.byteLength === SIZES.model) return new Uint8Array(buf);
+    return null;
+  } catch (err) {
+    return null;
+  }
+}
+
+async function saveModel(bytes) {
+  try {
+    const db = await idbOpen();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).put(bytes, MODEL_KEY);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch (err) {
+    // private mode, quota, anything: the http cache still covers us
+  }
+}
+
 function withTimeout(promise, ms, label) {
   let t;
   const guard = new Promise((_, reject) => {
@@ -121,7 +167,14 @@ async function loadModel() {
   const simd = await FilesetResolver.isSimdSupported();
   const wasmName = simd ? "vision_wasm_internal.wasm" : "vision_wasm_nosimd_internal.wasm";
   await download("./" + wasmName, simd ? SIZES.simd : SIZES.nosimd, "engine");
-  const modelBuffer = await download("./hand_landmarker.task", SIZES.model, "hand model");
+  let modelBuffer = await savedModel();
+  if (modelBuffer) {
+    els.barfill.style.width = "100%";
+    setStatus("hand model · saved on this device", "warn");
+  } else {
+    modelBuffer = await download("./hand_landmarker.task", SIZES.model, "hand model");
+    saveModel(modelBuffer);
+  }
 
   els.barfill.style.width = "100%";
   setStatus("starting the tracker… (first time can take a minute)", "warn");
