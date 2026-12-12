@@ -65,8 +65,10 @@ async function loadModel() {
   if (state.modelReady) return;
   setStatus("loading model…", "warn");
   vision = await FilesetResolver.forVisionTasks(".");
+  // CPU keeps the hand model running everywhere; the GPU path can hang on
+  // browsers without a usable GPU, so it is not used at all.
   const opts = {
-    baseOptions: { modelAssetPath: "./hand_landmarker.task", delegate: "GPU" },
+    baseOptions: { modelAssetPath: "./hand_landmarker.task", delegate: "CPU" },
     runningMode: "VIDEO",
     numHands: 1,
     minHandDetectionConfidence: 0.5,
@@ -76,8 +78,6 @@ async function loadModel() {
   try {
     landmarker = await HandLandmarker.createFromOptions(vision, opts);
   } catch (err) {
-    // some phones refuse the GPU delegate; the CPU path is slower but works
-    opts.baseOptions.delegate = "CPU";
     landmarker = await HandLandmarker.createFromOptions(vision, opts);
   }
   state.modelReady = true;
