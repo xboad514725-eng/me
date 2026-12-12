@@ -1,5 +1,5 @@
-import { FilesetResolver, HandLandmarker } from "./vision_bundle.js?v=5";
-import { classify } from "./classify.js?v=5";
+import { FilesetResolver, HandLandmarker } from "./vision_bundle.js?v=6";
+import { classify } from "./classify.js?v=6";
 
 const els = {
   video: document.getElementById("cam"),
