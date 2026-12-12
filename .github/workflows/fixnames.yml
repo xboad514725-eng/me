@@ -1,0 +1,32 @@
+name: fix names
+on: push
+permissions:
+  contents: write
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Give the uploaded files their real names
+        run: |
+          set -e
+          if [ ! -f 1-app.js ]; then
+            echo "already renamed"
+            exit 0
+          fi
+          git mv 1-app.js app.js
+          git mv 2-classify.js classify.js
+          git mv 3-index.html index.html
+          git mv 4-vision_bundle.js vision_bundle.js
+          git mv 5-vision_wasm_internal.js vision_wasm_internal.js
+          git mv 6-vision_wasm_nosimd_internal.js vision_wasm_nosimd_internal.js
+          git mv 8-vision_wasm_internal.wasm vision_wasm_internal.wasm
+          git mv 9-vision_wasm_nosimd_internal.wasm vision_wasm_nosimd_internal.wasm
+          git mv 10-hand_landmarker.task hand_landmarker.task
+          git mv 11-.nojekyll .nojekyll
+          git rm -f 12-index.html
+          git config user.name "xboad514725-eng"
+          git config user.email "xboad514725@gmail.com"
+          git add -A
+          git commit -m "Rename uploaded files to their real names"
+          git push
