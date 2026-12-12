@@ -1,5 +1,5 @@
-import { FilesetResolver, HandLandmarker } from "./vision_bundle.js?v=4";
-import { classify } from "./classify.js?v=4";
+import { FilesetResolver, HandLandmarker } from "./vision_bundle.js?v=5";
+import { classify } from "./classify.js?v=5";
 
 const els = {
   video: document.getElementById("cam"),
@@ -277,7 +277,7 @@ function handle(result, w, h, now) {
 
   if (!ok) {
     els.card.classList.add("on", "low");
-    els.letter.textContent = res.letter;
+    els.letter.textContent = res.label;
     els.meter.style.width = "0%";
     if (state.gate && res.letter !== state.gate) state.gate = null;
     state.candidate = null;
@@ -287,7 +287,7 @@ function handle(result, w, h, now) {
 
   els.card.classList.add("on");
   els.card.classList.remove("low");
-  els.letter.textContent = res.letter;
+  els.letter.textContent = res.label;
 
   if (state.gate === res.letter) {
     // same letter as the one just written: wait for the hand to change
@@ -305,7 +305,7 @@ function handle(result, w, h, now) {
   els.meter.style.width = Math.min(100, (held / DWELL_MS) * 100) + "%";
 
   if (held >= DWELL_MS) {
-    commit(res.letter);
+    commit(res);
     state.gate = res.letter;
     state.candidate = null;
     els.meter.style.width = "0%";
@@ -314,8 +314,15 @@ function handle(result, w, h, now) {
   }
 }
 
-function commit(letter) {
-  state.text += letter;
+function commit(res) {
+  const out = res.symbol || res.letter;
+  if (out.length > 1) {
+    // a word rather than a letter: keep it clear of the letters around it
+    const head = state.text.replace(/\s+$/, "");
+    state.text = (head ? head + " " : "") + out + " ";
+  } else {
+    state.text += out;
+  }
   render();
   if (navigator.vibrate) navigator.vibrate(12);
 }
