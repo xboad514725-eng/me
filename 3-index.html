@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0d0b0a" />
+<title>Sign → Text</title>
+<meta name="description" content="Reads ASL fingerspelling from your camera and writes it as text. Runs on your device; the video never leaves it." />
+<style>
+  :root {
+    --ink: #f6efe7;
+    --dim: rgba(246, 239, 231, 0.62);
+    --faint: rgba(246, 239, 231, 0.34);
+    --amber: #ffb454;
+    --amber-soft: rgba(255, 180, 84, 0.9);
+    --glass: rgba(18, 15, 13, 0.42);
+    --stroke: rgba(255, 255, 255, 0.14);
+    --pad: max(18px, env(safe-area-inset-left));
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: #0d0b0a;
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  /* live camera fills the page */
+  #cam {
+    position: fixed; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    background: #0d0b0a;
+  }
+  #overlay {
+    position: fixed; inset: 0;
+    width: 100%; height: 100%;
+    transform: scaleX(-1);
+    pointer-events: none;
+  }
+  .scrim {
+    position: fixed; inset: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(to bottom, rgba(8,7,6,0.72) 0%, rgba(8,7,6,0.18) 22%, rgba(8,7,6,0) 40%),
+      linear-gradient(to top, rgba(8,7,6,0.86) 0%, rgba(8,7,6,0.55) 24%, rgba(8,7,6,0) 56%);
+  }
+
+  header {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: calc(14px + env(safe-area-inset-top)) var(--pad) 0;
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    pointer-events: none;
+  }
+  .brand { font-size: 15px; font-weight: 650; letter-spacing: 0.02em; }
+  .brand span { color: var(--amber); }
+  .privacy {
+    margin-top: 4px;
+    font-size: 11.5px; line-height: 1.35;
+    color: var(--dim);
+    max-width: 22ch;
+  }
+  .status {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11.5px; color: var(--dim);
+    background: var(--glass);
+    border: 1px solid var(--stroke);
+    border-radius: 999px;
+    padding: 6px 10px;
+    backdrop-filter: blur(8px);
+    white-space: nowrap;
+  }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+  .dot.live { background: #63d68f; box-shadow: 0 0 8px rgba(99,214,143,0.8); }
+  .dot.warn { background: var(--amber); }
+
+  /* current letter */
+  .lettercard {
+    position: fixed;
+    right: var(--pad);
+    top: calc(84px + env(safe-area-inset-top));
+    width: 96px;
+    padding: 10px 10px 12px;
+    border-radius: 20px;
+    background: var(--glass);
+    border: 1px solid var(--stroke);
+    backdrop-filter: blur(10px);
+    text-align: center;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  .lettercard.on { opacity: 1; transform: none; }
+  .letter {
+    font-size: 46px; font-weight: 700; line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+  }
+  .lettercard.low .letter { color: var(--faint); }
+  .meter {
+    margin-top: 8px; height: 4px; border-radius: 999px;
+    background: rgba(255,255,255,0.14); overflow: hidden;
+  }
+  .meter i {
+    display: block; height: 100%; width: 0%;
+    background: var(--amber);
+    border-radius: 999px;
+    transition: width 0.08s linear;
+  }
+
+  footer {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    padding: 0 var(--pad) calc(16px + env(safe-area-inset-bottom));
+  }
+  .text {
+    font-size: clamp(28px, 9.2vw, 40px);
+    line-height: 1.18;
+    font-weight: 620;
+    letter-spacing: -0.01em;
+    min-height: 1.2em;
+    max-height: 34vh;
+    overflow: hidden;
+    display: flex; flex-direction: column; justify-content: flex-end;
+    text-shadow: 0 2px 18px rgba(0,0,0,0.55);
+  }
+  .text .body { white-space: pre-wrap; word-break: break-word; }
+  .text .ghost { color: var(--faint); font-weight: 500; font-size: 0.62em; }
+  .caret {
+    display: inline-block; width: 3px; height: 0.92em;
+    margin-left: 3px; margin-bottom: 0.06em;
+    background: var(--amber-soft); border-radius: 2px;
+    animation: blink 1.1s steps(1) infinite;
+    vertical-align: bottom;
+  }
+  @keyframes blink { 50% { opacity: 0.15; } }
+  @keyframes pop { from { transform: translateY(6px); opacity: 0.2; } }
+
+  .keys {
+    display: flex; gap: 8px; margin-top: 14px;
+  }
+  .keys button {
+    flex: 1;
+    font: inherit; font-size: 13.5px; font-weight: 560;
+    color: var(--ink);
+    background: var(--glass);
+    border: 1px solid var(--stroke);
+    border-radius: 14px;
+    padding: 12px 8px;
+    backdrop-filter: blur(10px);
+    cursor: pointer;
+    transition: transform 0.08s ease, background 0.15s ease;
+  }
+  .keys button:active { transform: scale(0.97); background: rgba(255,255,255,0.14); }
+  .keys button.ghostbtn { flex: 0 0 auto; padding: 12px 14px; color: var(--dim); }
+
+  /* first-tap fallback when a browser needs a gesture */
+  .tapstart {
+    position: fixed; inset: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(120% 90% at 50% 30%, #221a14 0%, #0d0b0a 70%);
+    border: 0; color: inherit; font: inherit;
+    text-align: center; padding: 32px;
+    cursor: pointer;
+  }
+  .tapstart[hidden] { display: none; }
+  .tapinner .ring {
+    width: 88px; height: 88px; margin: 0 auto 22px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255,180,84,0.5);
+    display: grid; place-items: center;
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+  .tapinner .ring::after {
+    content: ""; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--amber);
+  }
+  @keyframes pulse { 50% { transform: scale(1.06); border-color: rgba(255,180,84,0.9); } }
+  .tapinner h1 { font-size: 22px; margin: 0 0 8px; font-weight: 650; }
+  .tapinner p { margin: 0; color: var(--dim); font-size: 14px; line-height: 1.5; max-width: 26ch; margin-inline: auto; }
+
+  /* about sheet */
+  .infobtn {
+    position: fixed; left: var(--pad); top: calc(74px + env(safe-area-inset-top));
+    width: 30px; height: 30px; border-radius: 50%;
+    display: grid; place-items: center;
+    font-size: 14px; font-weight: 600; font-style: italic;
+    color: var(--dim);
+    background: var(--glass); border: 1px solid var(--stroke);
+    backdrop-filter: blur(8px); cursor: pointer;
+  }
+  .sheet {
+    position: fixed; inset: 0; z-index: 30;
+    display: flex; align-items: flex-end;
+    background: rgba(6,5,4,0.55);
+    backdrop-filter: blur(3px);
+  }
+  .sheet[hidden] { display: none; }
+  .sheet .card {
+    width: 100%;
+    background: #14100d;
+    border-top: 1px solid var(--stroke);
+    border-radius: 22px 22px 0 0;
+    padding: 20px var(--pad) calc(24px + env(safe-area-inset-bottom));
+    max-height: 82vh; overflow: auto;
+  }
+  .sheet h2 { font-size: 15px; margin: 0 0 10px; }
+  .sheet p { font-size: 13.5px; line-height: 1.55; color: var(--dim); margin: 0 0 12px; }
+  .sheet ul { margin: 0 0 12px; padding-left: 18px; font-size: 13.5px; line-height: 1.55; color: var(--dim); }
+  .sheet code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px; color: var(--amber); letter-spacing: 0.04em;
+  }
+  .sheet .close {
+    width: 100%; margin-top: 6px; padding: 13px;
+    font: inherit; font-size: 14px; font-weight: 560;
+    color: var(--ink); background: rgba(255,255,255,0.08);
+    border: 1px solid var(--stroke); border-radius: 14px; cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .caret, .tapinner .ring { animation: none; }
+  }
+</style>
+</head>
+<body>
+  <video id="cam" playsinline autoplay muted></video>
+  <canvas id="overlay"></canvas>
+  <div class="scrim"></div>
+
+  <header>
+    <div>
+      <div class="brand">Sign <span>→</span> Text</div>
+      <div class="privacy">Runs on this device. Your video never leaves it.</div>
+    </div>
+    <div class="status"><i class="dot" id="dot"></i><span id="status">opening camera…</span></div>
+  </header>
+
+  <button class="infobtn" id="infobtn" aria-label="About this page">i</button>
+
+  <div class="lettercard" id="lettercard" aria-hidden="true">
+    <div class="letter" id="letter">–</div>
+    <div class="meter"><i id="meter"></i></div>
+  </div>
+
+  <footer>
+    <div class="text" id="text"></div>
+    <div class="keys">
+      <button id="space">space</button>
+      <button id="back" class="ghostbtn" aria-label="Delete last letter">⌫</button>
+      <button id="clear" class="ghostbtn">clear</button>
+    </div>
+  </footer>
+
+  <button class="tapstart" id="tapstart" hidden>
+    <div class="tapinner">
+      <div class="ring"></div>
+      <h1>Tap to open the camera</h1>
+      <p>Fingerspell at the camera. The letters land here as text.</p>
+    </div>
+  </button>
+
+  <div class="sheet" id="sheet" hidden>
+    <div class="card">
+      <h2>What this is</h2>
+      <p>ASL fingerspelling, one letter at a time. Make a letter with your hand, hold it steady for a moment, and it is added to the line of text. That is the whole idea.</p>
+      <p>It is <strong>not</strong> sign language translation. ASL is grammar, facial expression and movement, and none of that is here. J and Z are left out because both need a moving hand.</p>
+      <p>Letters it reads most reliably: <code>A B D F I L O U V W Y</code>. The rest are on the list, but several of them look alike from one camera angle (M, N, S, T, E, and C against a loose fist), so they will often be refused rather than guessed wrong.</p>
+      <h2>Your camera</h2>
+      <p>The camera feed stays in this tab. Each frame is read by a hand model running on your own device, and nothing is recorded, stored or sent anywhere. There is no server behind this page: it is static files, and the model downloads once from the same place the page came from.</p>
+      <h2>Using it</h2>
+      <ul>
+        <li>Palm or back of hand to the camera, whichever the letter needs.</li>
+        <li>Fill the frame with your hand, then hold still until the bar fills.</li>
+        <li>Drop your hand or change letters between words.</li>
+        <li>Bright, plain background behind your hand helps a lot.</li>
+      </ul>
+      <button class="close" id="closeinfo">Got it</button>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
