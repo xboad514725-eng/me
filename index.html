@@ -49,6 +49,34 @@
       linear-gradient(to top, rgba(8,7,6,0.86) 0%, rgba(8,7,6,0.55) 24%, rgba(8,7,6,0) 56%);
   }
 
+  .bar {
+    position: fixed; top: 0; left: 0; right: 0; height: 3px;
+    background: rgba(255,255,255,0.10);
+    z-index: 5;
+  }
+  .bar i {
+    display: block; height: 100%; width: 0%;
+    background: var(--amber);
+    transition: width 0.15s linear;
+  }
+  .hint {
+    position: fixed;
+    left: 50%; transform: translateX(-50%);
+    bottom: calc(104px + env(safe-area-inset-bottom));
+    max-width: 30ch;
+    padding: 9px 13px;
+    font-size: 12.5px; line-height: 1.45;
+    color: rgba(246,239,231,0.9);
+    background: rgba(18,15,13,0.62);
+    border: 1px solid var(--stroke);
+    border-radius: 12px;
+    backdrop-filter: blur(8px);
+    text-align: center;
+    transition: opacity 0.5s ease;
+    pointer-events: none;
+  }
+  .hint.gone { opacity: 0; }
+
   header {
     position: fixed; top: 0; left: 0; right: 0;
     padding: calc(14px + env(safe-area-inset-top)) var(--pad) 0;
@@ -225,6 +253,7 @@
 </head>
 <body>
   <video id="cam" playsinline autoplay muted></video>
+  <div class="bar" id="bar"><i id="barfill"></i></div>
   <canvas id="overlay"></canvas>
   <div class="scrim"></div>
 
@@ -244,6 +273,7 @@
   </div>
 
   <footer>
+    <div class="hint" id="hint">Keep your hand in the middle and a little further back, palm to the camera.</div>
     <div class="text" id="text"></div>
     <div class="keys">
       <button id="space">space</button>
@@ -279,6 +309,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=3"></script>
+  <script type="module" src="./app.js?v=4"></script>
 </body>
 </html>
