@@ -24,7 +24,7 @@ jobs:
           git mv 9-vision_wasm_nosimd_internal.wasm vision_wasm_nosimd_internal.wasm
           git mv 10-hand_landmarker.task hand_landmarker.task
           git mv 11-.nojekyll .nojekyll
-          git rm -f 12-index.html
+          git rm -f --ignore-unmatch 12-index.html
           git config user.name "xboad514725-eng"
           git config user.email "xboad514725@gmail.com"
           git add -A
